@@ -51,5 +51,5 @@ COPY --from=base /app /app
 # Add virtual environment to PATH
 ENV PATH="/app/.venv/bin:$PATH"
 
-# Run the application
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"] 
+# Keep a single worker on memory-constrained instances.
+CMD ["sh", "-c", "exec uvicorn src.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]
