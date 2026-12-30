@@ -3,7 +3,6 @@ from functools import cached_property
 from pathlib import Path
 from typing import Optional
 
-import pypdfium2 as pdfium
 from src.exceptions import PDFParsingException, PDFValidationError
 from src.schemas.pdf_parser.models import PaperFigure, PaperSection, PaperTable, ParserType, PdfContent
 
@@ -71,6 +70,8 @@ class DoclingParser:
                 if not header.startswith(b"%PDF-"):
                     logger.error(f"File does not have PDF header: {pdf_path}")
                     raise PDFValidationError(f"File does not have PDF header: {pdf_path}")
+
+            import pypdfium2 as pdfium
 
             # Check page count limit
             pdf_doc = pdfium.PdfDocument(str(pdf_path))

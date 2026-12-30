@@ -205,6 +205,7 @@ class Settings(BaseConfigSettings):
     service_name: str = "rag-api"
 
     postgres_database_url: str = "postgresql://rag_user:rag_password@localhost:5432/rag_db"
+    search_backend: Literal["auto", "postgres", "opensearch"] = "auto"
     postgres_echo_sql: bool = False
     postgres_pool_size: int = 5
     postgres_max_overflow: int = 0

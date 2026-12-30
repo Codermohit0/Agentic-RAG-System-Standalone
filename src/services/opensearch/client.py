@@ -15,6 +15,9 @@ logger = logging.getLogger(__name__)
 class OpenSearchClient:
     """OpenSearch client supporting BM25 and hybrid search with native RRF."""
 
+    backend = "opensearch"
+    supports_vectors = True
+
     def __init__(self, host: str, settings: Settings):
         self.host = host
         self.settings = settings

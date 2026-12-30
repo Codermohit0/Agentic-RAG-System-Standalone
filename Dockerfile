@@ -10,13 +10,11 @@ COPY pyproject.toml uv.lock ./
 # since the cache and sync target are on separate file systems.
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
-# Install dependencies.
-# uv.lock is configured to resolve CPU-only torch wheels from PyTorch's CPU index,
-# so no CUDA/NVIDIA libraries are pulled in (~2GB saved vs default PyPI CUDA wheels).
+# The API uses remote embeddings. PDF ingestion runs in the separate Airflow image.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=/app/uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=/app/pyproject.toml \
-    uv sync --frozen --no-dev
+    uv export --frozen --no-dev --no-emit-project --prune docling --prune sentence-transformers \
+        --prune torch --prune torchvision --prune gradio -o /tmp/api.txt && \
+    uv venv /app/.venv && uv pip sync --python /app/.venv/bin/python /tmp/api.txt
 
 # Copy source code
 COPY src /app/src
@@ -32,18 +30,7 @@ ENV APP_VERSION=$VERSION
 
 WORKDIR /app
 
-# Install runtime system dependencies for Docling PDF parsing
-# Docling's poppler bindings require X11 client libraries at runtime
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends \
-        libxcb1 \
-        libx11-6 \
-        libpq-dev \
-        poppler-utils \
-        tesseract-ocr \
-        libgl1 \
-        libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/*
+ENV MALLOC_ARENA_MAX=2 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 
 # Copy the virtual environment from the base stage
 COPY --from=base /app /app

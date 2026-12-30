@@ -21,7 +21,7 @@ async def hybrid_search(
             raise HTTPException(status_code=503, detail="Search service is currently unavailable")
 
         query_embedding = None
-        if request.use_hybrid:
+        if request.use_hybrid and opensearch_client.supports_vectors:
             try:
                 query_embedding = await embeddings_service.embed_query(request.query)
                 logger.info("Generated query embedding for hybrid search")
@@ -66,7 +66,7 @@ async def hybrid_search(
             hits=hits,
             size=request.size,
             **{"from": request.from_},
-            search_mode="hybrid" if (request.use_hybrid and query_embedding) else "bm25",
+            search_mode=results.get("search_mode", "hybrid" if query_embedding else "bm25"),
         )
 
         logger.info(f"Search completed: {search_response.total} results returned")

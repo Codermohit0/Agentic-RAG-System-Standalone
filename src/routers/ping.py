@@ -50,7 +50,7 @@ async def health_check(settings: SettingsDep, database: DatabaseDep, opensearch_
 
     # Run synchronous checks
     _check_service("database", _check_database)
-    _check_service("opensearch", _check_opensearch)
+    _check_service(opensearch_client.backend, _check_opensearch)
 
     # OpenAI API health check
     try:

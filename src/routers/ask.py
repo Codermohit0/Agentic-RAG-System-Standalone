@@ -22,12 +22,12 @@ async def _prepare_chunks_and_sources(
     embeddings_service,
     rag_tracer: RAGTracer,
     trace=None,
-) -> tuple[List[Dict], List[str], List[str]]:
+) -> tuple[List[Dict], List[str], str]:
     """Retrieve and prepare chunks for RAG with clean tracing."""
 
     # Handle embeddings for hybrid search
     query_embedding = None
-    if request.use_hybrid:
+    if request.use_hybrid and opensearch_client.supports_vectors:
         with rag_tracer.trace_embedding(trace, request.query) as embedding_span:
             try:
                 query_embedding = await embeddings_service.embed_query(request.query)
@@ -73,7 +73,8 @@ async def _prepare_chunks_and_sources(
         # End search span with essential metadata
         rag_tracer.end_search(search_span, chunks, arxiv_ids, search_results.get("total", 0))
 
-    return chunks, list(sources_set), arxiv_ids
+    mode = search_results.get("search_mode", "hybrid" if query_embedding else "bm25")
+    return chunks, list(sources_set), mode
 
 
 @ask_router.post("/ask", response_model=AskResponse)
@@ -111,7 +112,7 @@ async def ask_question(
             query_embedding = None
 
             # Retrieve chunks
-            chunks, sources, _ = await _prepare_chunks_and_sources(
+            chunks, sources, search_mode = await _prepare_chunks_and_sources(
                 request, opensearch_client, embeddings_service, rag_tracer, trace
             )
 
@@ -121,7 +122,7 @@ async def ask_question(
                     answer="I couldn't find any relevant information in the papers to answer your question.",
                     sources=[],
                     chunks_used=0,
-                    search_mode="bm25" if not request.use_hybrid else "hybrid",
+                    search_mode=search_mode,
                 )
                 rag_tracer.end_request(trace, response.answer, time.time() - start_time)
                 return response
@@ -160,7 +161,7 @@ async def ask_question(
                 answer=answer,
                 sources=sources,
                 chunks_used=len(chunks),
-                search_mode="bm25" if not request.use_hybrid else "hybrid",
+                search_mode=search_mode,
             )
 
             rag_tracer.end_request(trace, answer, time.time() - start_time)
@@ -238,7 +239,7 @@ async def ask_question_stream(
                         logger.warning(f"Cache check failed, proceeding with normal flow: {e}")
 
                 # Retrieve chunks
-                chunks, sources, _ = await _prepare_chunks_and_sources(
+                chunks, sources, search_mode = await _prepare_chunks_and_sources(
                     request, opensearch_client, embeddings_service, rag_tracer, trace
                 )
 
@@ -247,7 +248,6 @@ async def ask_question_stream(
                     return
 
                 # Send metadata first
-                search_mode = "bm25" if not request.use_hybrid else "hybrid"
                 metadata_response = {"sources": sources, "chunks_used": len(chunks), "search_mode": search_mode}
                 yield f"data: {json.dumps(metadata_response)}\n\n"
 
@@ -280,7 +280,6 @@ async def ask_question_stream(
                 # Store response in exact match cache
                 if cache_client and full_response:
                     try:
-                        search_mode = "bm25" if not request.use_hybrid else "hybrid"
                         response_to_cache = AskResponse(
                             query=request.query,
                             answer=full_response,

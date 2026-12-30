@@ -24,6 +24,7 @@ from src.services.logfire.factory import configure_logfire
 from src.services.openai_llm.factory import make_openai_llm_client
 from src.services.opensearch.factory import make_opensearch_client
 from src.services.pdf_parser.factory import make_pdf_parser_service
+from src.services.postgres_search import PostgresSearch, use_postgres
 from src.services.telegram.factory import make_telegram_service
 
 # Setup logging
@@ -61,26 +62,17 @@ async def lifespan(app: FastAPI):
         app.state.database = database
         logger.info("Database connected")
 
-        # Initialize search service
-        opensearch_client = make_opensearch_client()
-        app.state.opensearch_client = opensearch_client
-
-        if opensearch_client.health_check():
-            logger.info("OpenSearch connected successfully")
-
-            setup_results = opensearch_client.setup_indices(force=False)
-            if setup_results.get("hybrid_index"):
-                logger.info("Hybrid index created")
-            else:
-                logger.info("Hybrid index already exists")
-
-            try:
-                stats = opensearch_client.client.count(index=opensearch_client.index_name)
-                logger.info(f"OpenSearch ready: {stats['count']} documents indexed")
-            except Exception:
-                logger.info("OpenSearch index ready (stats unavailable)")
+        if use_postgres(settings.search_backend, settings.opensearch.host):
+            opensearch_client = PostgresSearch(database)
+            opensearch_client.health_check()
+            logger.info("Using PostgreSQL full-text search on papers")
         else:
-            logger.warning("OpenSearch connection failed - search features will be limited")
+            opensearch_client = make_opensearch_client()
+            if opensearch_client.health_check():
+                opensearch_client.setup_indices(force=False)
+            else:
+                logger.warning("OpenSearch connection failed - search features will be limited")
+        app.state.opensearch_client = opensearch_client
 
         # Initialize other services
         app.state.arxiv_client = make_arxiv_client()
@@ -99,7 +91,7 @@ async def lifespan(app: FastAPI):
 
         app.state.langfuse_tracer = make_langfuse_tracer()
         app.state.cache_client = make_cache_client(settings)
-        logger.info("Services initialized: arXiv API client, PDF parser, OpenSearch, Embeddings, LLM, Guardrails, Langfuse, Cache")
+        logger.info("Services initialized: arXiv API client, PDF parser, Search, Embeddings, LLM, Guardrails, Langfuse, Cache")
 
         # Create shared agentic RAG service (used by both MCP and Telegram)
         agentic_rag_service = make_agentic_rag_service(

@@ -40,7 +40,7 @@ async def search_papers(
         top_k = min(top_k, 20)
 
         query_embedding: Optional[List[float]] = None
-        if use_hybrid:
+        if use_hybrid and ctx.opensearch_client.supports_vectors:
             try:
                 query_embedding = await ctx.embeddings_client.embed_query(query)
             except Exception as e:

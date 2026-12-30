@@ -41,13 +41,8 @@ def create_retriever_tool(
         logger.info(f"Retrieving papers for query: {query[:100]}...")
         logger.debug(f"Search mode: {'hybrid' if use_hybrid else 'bm25'}, top_k: {top_k}")
 
-        # Generate query embedding
-        logger.debug("Generating query embedding")
-        query_embedding = await embeddings_client.embed_query(query)
-        logger.debug(f"Generated embedding with {len(query_embedding)} dimensions")
-
-        # Search using OpenSearch
-        logger.debug("Searching OpenSearch")
+        hybrid = use_hybrid and opensearch_client.supports_vectors
+        query_embedding = await embeddings_client.embed_query(query) if hybrid else None
         search_results = opensearch_client.search_unified(
             query=query,
             query_embedding=query_embedding,
@@ -70,7 +65,7 @@ def create_retriever_tool(
                     "score": hit.get("score", 0.0),
                     "source": f"https://arxiv.org/pdf/{hit['arxiv_id']}.pdf",
                     "section": hit.get("section_name", ""),
-                    "search_mode": "hybrid" if use_hybrid else "bm25",
+                    "search_mode": search_results.get("search_mode", "hybrid" if hybrid else "bm25"),
                     "top_k": top_k,
                 },
             )

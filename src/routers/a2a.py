@@ -53,7 +53,7 @@ async def send_task(params: TaskSendParams, request: Request) -> Task:
     embeddings_service = request.app.state.embeddings_service
     opensearch_client = request.app.state.opensearch_client
 
-    query_embedding = await embeddings_service.embed_query(query)
+    query_embedding = await embeddings_service.embed_query(query) if opensearch_client.supports_vectors else None
     search_results = opensearch_client.search_unified(
         query=query,
         query_embedding=query_embedding,
